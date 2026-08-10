@@ -1,0 +1,203 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Region {
+  idRegion Int     @id @default(autoincrement()) @map("id_region")
+  libelle  String  @db.VarChar(100)
+  villes   Ville[]
+
+  @@map("region")
+}
+
+model Ville {
+  idVille  Int       @id @default(autoincrement()) @map("id_ville")
+  libelle  String    @db.VarChar(100)
+  idRegion Int       @map("id_region")
+  isSeed   Boolean   @default(false) @map("is_seed")
+  /// Pays de la ville — le référentiel UI n'affiche que "Maroc"
+  pays     String    @default("Maroc") @db.VarChar(100)
+  missions Mission[]
+  region   Region    @relation(fields: [idRegion], references: [idRegion])
+
+  @@unique([libelle, pays])
+  @@map("ville")
+}
+
+model Grade {
+  idGrade        Int             @id @default(autoincrement()) @map("id_grade")
+  libelleGrade   String          @unique @map("libelle_grade") @db.VarChar(80)
+  prix           Decimal         @db.Decimal(12, 2)
+  fonctionnaires Fonctionnaire[]
+
+  @@map("grade")
+}
+
+model Fonctionnaire {
+  idFonc      Int          @id @default(autoincrement()) @map("id_fonc")
+  nom         String       @db.VarChar(120)
+  prenom      String       @default("-") @db.VarChar(80)
+  tel         String?      @db.VarChar(20)
+  mail        String?      @unique @db.VarChar(120)
+  dateNaiss   DateTime?    @map("date_naiss") @db.Date
+  adresse     String?      @db.VarChar(255)
+  x           Float?
+  y           Float?
+  idGrade     Int          @map("id_grade")
+  ppr         String?      @unique @db.VarChar(20)
+  photoUrl    String?      @map("photo_url")
+  isSeed      Boolean      @default(false) @map("is_seed")
+  grade       Grade        @relation(fields: [idGrade], references: [idGrade])
+  missions    Mission[]    @relation("MissionBeneficiaire")
+  utilisateur Utilisateur?
+
+  @@map("fonctionnaire")
+}
+
+model Profil {
+  idProfil      Int           @id @default(autoincrement()) @map("id_profil")
+  libelleProfil String        @unique @map("libelle_profil") @db.VarChar(40)
+  utilisateurs  Utilisateur[]
+
+  @@map("profil")
+}
+
+model Utilisateur {
+  idUser              Int                  @id @default(autoincrement()) @map("id_user")
+  idFonc              Int?                 @unique @map("id_fonc")
+  username            String               @unique @db.VarChar(60)
+  pswHash             String               @map("psw_hash") @db.VarChar(255)
+  idProfil            Int                  @map("id_profil")
+  lastConnexion       DateTime?            @map("last_connexion")
+  active              Boolean              @default(true)
+  photoUrl            String?              @map("photo_url")
+  displayName         String?              @map("display_name") @db.VarChar(120)
+  roleLabel           String?              @map("role_label") @db.VarChar(80)
+  auditLogs           AuditLog[]
+  googleCalendarToken GoogleCalendarToken?
+  historiquesStatut   HistoriqueStatut[]
+  missionsCreees      Mission[]            @relation("MissionCreateur")
+  missionsValidees    Mission[]            @relation("MissionValidateur")
+  notifications       Notification[]
+  fonctionnaire       Fonctionnaire?       @relation(fields: [idFonc], references: [idFonc])
+  profil              Profil               @relation(fields: [idProfil], references: [idProfil])
+
+  @@map("utilisateur")
+}
+
+model StatutMission {
+  idStatut      Int                @id @default(autoincrement()) @map("id_statut")
+  libelleStatut String             @unique @map("libelle_statut") @db.VarChar(40)
+  historiques   HistoriqueStatut[]
+  missions      Mission[]
+
+  @@map("statut_mission")
+}
+
+model Facture {
+  idFacture   Int      @id @default(autoincrement()) @map("id_facture")
+  numero      String   @unique @db.VarChar(40)
+  montant     Decimal  @db.Decimal(12, 2)
+  dateFacture DateTime @default(now()) @map("date_facture") @db.Date
+  mission     Mission?
+
+  @@map("facture")
+}
+
+model Mission {
+  idMission      Int                @id @default(autoincrement()) @map("id_mission")
+  codePublic     String             @unique @map("code_public") @db.VarChar(40)
+  idStatut       Int                @map("id_statut")
+  idFacture      Int?               @unique @map("id_facture")
+  createdBy      Int                @map("created_by")
+  idFonc         Int                @map("id_fonc")
+  dateCreation   DateTime           @default(now()) @map("date_creation")
+  dateDepart     DateTime           @map("date_depart") @db.Date
+  dateRetour     DateTime           @map("date_retour") @db.Date
+  site           String?            @db.VarChar(200)
+  objet          String
+  dateReponse    DateTime?          @map("date_reponse") @db.Date
+  idVille        Int                @map("id_ville")
+  motifRefus     String?            @map("motif_refus")
+  validatedBy    Int?               @map("validated_by")
+  dateValidation DateTime?          @map("date_validation")
+  typeMission    String             @default("NATIONALE") @map("type_mission") @db.VarChar(20)
+  pays           String?            @db.VarChar(100)
+  service        String?            @db.VarChar(200)
+  isCatalogue    Boolean            @default(false) @map("is_catalogue")
+  historiques    HistoriqueStatut[]
+  createur       Utilisateur        @relation("MissionCreateur", fields: [createdBy], references: [idUser])
+  facture        Facture?           @relation(fields: [idFacture], references: [idFacture])
+  beneficiaire   Fonctionnaire      @relation("MissionBeneficiaire", fields: [idFonc], references: [idFonc])
+  statut         StatutMission      @relation(fields: [idStatut], references: [idStatut])
+  ville          Ville              @relation(fields: [idVille], references: [idVille])
+  validateur     Utilisateur?       @relation("MissionValidateur", fields: [validatedBy], references: [idUser])
+  notifications  Notification[]
+
+  @@index([idFonc, dateCreation])
+  @@index([idStatut])
+  @@index([dateDepart, dateRetour])
+  @@map("mission")
+}
+
+model HistoriqueStatut {
+  id             Int           @id @default(autoincrement())
+  idMission      Int           @map("id_mission")
+  idStatut       Int           @map("id_statut")
+  idUser         Int           @map("id_user")
+  commentaire    String?
+  dateChangement DateTime      @default(now()) @map("date_changement")
+  mission        Mission       @relation(fields: [idMission], references: [idMission], onDelete: Cascade)
+  statut         StatutMission @relation(fields: [idStatut], references: [idStatut])
+  user           Utilisateur   @relation(fields: [idUser], references: [idUser])
+
+  @@map("historique_statut")
+}
+
+model Notification {
+  id        Int         @id @default(autoincrement())
+  idUser    Int         @map("id_user")
+  idMission Int?        @map("id_mission")
+  message   String      @db.VarChar(500)
+  lu        Boolean     @default(false)
+  dateEnvoi DateTime    @default(now()) @map("date_envoi")
+  mission   Mission?    @relation(fields: [idMission], references: [idMission])
+  user      Utilisateur @relation(fields: [idUser], references: [idUser], onDelete: Cascade)
+
+  @@index([idUser, lu])
+  @@map("notification")
+}
+
+model AuditLog {
+  id          Int          @id @default(autoincrement())
+  type        String       @db.VarChar(40)
+  userName    String       @map("user_name") @db.VarChar(120)
+  userRole    String       @map("user_role") @db.VarChar(40)
+  missionCode String?      @map("mission_code") @db.VarChar(40)
+  detail      String?
+  idUser      Int?         @map("id_user")
+  date        DateTime     @default(now())
+  user        Utilisateur? @relation(fields: [idUser], references: [idUser])
+
+  @@index([date])
+  @@index([missionCode])
+  @@map("audit_log")
+}
+
+model GoogleCalendarToken {
+  id           Int         @id @default(autoincrement())
+  idUser       Int         @unique @map("id_user")
+  refreshToken String      @map("refresh_token")
+  scope        String?
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
+  user         Utilisateur @relation(fields: [idUser], references: [idUser], onDelete: Cascade)
+
+  @@index([idUser])
+  @@map("google_calendar_token")
+}
